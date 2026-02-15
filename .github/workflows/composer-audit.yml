@@ -1,0 +1,80 @@
+name: Composer Audit CI
+
+on:
+  push:
+    branches: [ '**' ]
+  pull_request:
+    branches: [ '**' ]
+
+jobs:
+  composer-audit:
+    name: Composer Audit
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.1'
+          # 建議加上 tools，確保 phpstan 能被正確執行
+          tools: composer:v2, phpstan
+
+      - name: Cache Composer dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.composer/cache
+          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-composer-
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-ansi --no-progress
+
+      - name: Run PHPStan (static analysis)
+        run: |
+          if [ -f vendor/bin/phpstan ]; then
+            vendor/bin/phpstan analyse --memory-limit=1G
+          else
+            echo "PHPStan not installed. Skipping static analysis."
+          fi
+
+      - name: Install syft (SBOM generator)
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/anchore/syft/main/install.sh | sh -s -- -b /usr/local/bin || true
+
+      - name: Generate SBOM (CycloneDX JSON)
+        run: |
+          if command -v syft >/dev/null 2>&1; then
+            syft -o cyclonedx-json=sbom.json . || true
+          else
+            echo "syft not available; SBOM not generated"
+          fi
+
+      - name: Upload SBOM
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sbom
+          path: sbom.json
+
+      - name: Run composer audit (generate report)
+        run: |
+          set -o pipefail
+          composer audit --format=json > composer-audit.json || true
+          if [ -s composer-audit.json ]; then
+            cat composer-audit.json
+            echo "::error::Composer audit found vulnerabilities. See composer-audit.json"
+            exit 1
+          else
+            echo "No vulnerabilities reported by composer audit."
+          fi
+
+      - name: Upload composer audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: composer-audit-report
+          path: composer-audit.json

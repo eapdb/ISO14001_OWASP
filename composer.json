@@ -1,0 +1,21 @@
+{
+    "name": "iso14001/owasp",
+    "description": "ISO14001 環境管理系統 - 依賴管理與供應鏈安全起始設定",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.0"
+    },
+    "require-dev": {
+        "phpstan/phpstan": "^1.10"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "preferred-install": "dist"
+    }
+}
